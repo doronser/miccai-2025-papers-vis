@@ -3,29 +3,56 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    ports:
-      - "8000:8000"
     environment:
-      - CORS_ORIGINS=http://localhost:5173,http://localhost:3000
+      - CORS_ORIGINS=https://miccai2025.doronser.com,http://localhost:5173,http://localhost:3000
     volumes:
       - ./backend:/app
       - miccai_cache:/app/src/data/cache
     restart: unless-stopped
+    networks:
+      - default
+      - traefik-network
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.miccai-backend.rule=Host(`miccai2025.doronser.com`) && PathPrefix(`/api`)
+      - traefik.http.routers.miccai-backend.tls=true
+      - traefik.http.routers.miccai-backend.entrypoints=web,websecure
+      - traefik.http.routers.miccai-backend.tls.certresolver=mytlschallenge
+      - traefik.http.services.miccai-backend.loadbalancer.server.port=8000
+      - traefik.docker.network=traefik-network
 
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile.dev
-    ports:
-      - "5173:5173"
-    environment:
-      - DOCKER=true
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
+      dockerfile: Dockerfile
     depends_on:
       - backend
     restart: unless-stopped
+    networks:
+      - default
+      - traefik-network
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.miccai-frontend.rule=Host(`miccai2025.doronser.com`)
+      - traefik.http.routers.miccai-frontend.tls=true
+      - traefik.http.routers.miccai-frontend.entrypoints=web,websecure
+      - traefik.http.routers.miccai-frontend.tls.certresolver=mytlschallenge
+      - traefik.http.routers.miccai-frontend.middlewares=miccai-headers@docker
+      - traefik.http.middlewares.miccai-headers.headers.SSLRedirect=true
+      - traefik.http.middlewares.miccai-headers.headers.STSSeconds=315360000
+      - traefik.http.middlewares.miccai-headers.headers.browserXSSFilter=true
+      - traefik.http.middlewares.miccai-headers.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.miccai-headers.headers.forceSTSHeader=true
+      - traefik.http.middlewares.miccai-headers.headers.SSLHost=doronser.com
+      - traefik.http.middlewares.miccai-headers.headers.STSIncludeSubdomains=true
+      - traefik.http.middlewares.miccai-headers.headers.STSPreload=true
+      - traefik.http.services.miccai-frontend.loadbalancer.server.port=80
+      - traefik.docker.network=traefik-network
 
 volumes:
   miccai_cache:
+
+networks:
+  traefik-network:
+    external: true
+    name: traefik-network
